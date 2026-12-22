@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-app/
+src-tauri/target/
+.env
+*.salt.json
+*.db
+*.db-wal
+*.db-shm
+antes-de-restaurar-*
+LifeOS-export-*/
+src-tauri/gen/
+.claude/
+*.log
