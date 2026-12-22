@@ -39,9 +39,10 @@ Todos los datos se almacenan en una **base SQLite encriptada con SQLCipher (AES-
 
 ## Instalar y abrir con un clic
 
-`npm run build:desktop` deja dos archivos en `dist-app/`; cualquiera funciona solo, sin nada más al lado:
+Descarga desde [Releases](https://github.com/Valencia221/LifeOS/releases/latest). Cada archivo funciona solo, sin nada más al lado (`npm run build:desktop` los genera en `dist-app/`):
 
-- **`LifeOS-Instalador.exe`** — el que se comparte. Pregunta en qué carpeta instalar, crea los accesos directos e incluye desinstalador. No pide administrador, así que la carpeta debe ser una donde el usuario pueda escribir (no `Archivos de programa`).
+- **`LifeOS-1-Clic.exe`** — instala sin preguntas en la carpeta del usuario, crea los accesos directos y abre LifeOS.
+- **`LifeOS-Instalador.exe`** — pregunta en qué carpeta instalar, crea los accesos directos e incluye desinstalador. No pide administrador, así que la carpeta debe ser una donde el usuario pueda escribir (no `Archivos de programa`).
 - **`LifeOS.exe`** — portable: doble clic y abre, sin instalar.
 
 Los datos cifrados se guardan siempre en `%APPDATA%\com.lifeos.app`, no en la carpeta de instalación. Si LifeOS ya está abierta, un segundo clic la trae al frente.
@@ -88,6 +89,10 @@ Instala [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cp
 En **Ajustes** puedes guardar una copia manual o activar una **copia automática** diaria o semanal (conserva las últimas N). Cada copia son dos archivos: `nombre.db` (cifrada) y `nombre.salt.json`; sin el segundo no se puede abrir. Para recuperarla usa **Restaurar desde copia…** (también disponible en la pantalla de bienvenida de un equipo nuevo). Se abre con la contraseña que tenías al crear la copia, y antes de reemplazar tus datos se guarda `antes-de-restaurar-*.db` en `%APPDATA%\com.lifeos.app`.
 
 La copia automática solo corre con la app desbloqueada. **Exportar todo** y los CSV salen **sin cifrar**.
+
+## Publicar una versión
+
+Actualiza `version` en `src-tauri/tauri.conf.json` y sube la etiqueta: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions prueba, compila y publica la release.
 
 ## Pruebas
 ```bash

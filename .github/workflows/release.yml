@@ -1,0 +1,73 @@
+# Al subir una etiqueta vX.Y.Z se prueba, se compila y se publica la release.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Usar Strawberry Perl (compila OpenSSL)
+        run: Add-Content $env:GITHUB_PATH "C:\Strawberry\perl\bin"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:vite
+      - run: cargo test --locked
+        working-directory: src-tauri
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Usar Strawberry Perl (compila OpenSSL)
+        run: Add-Content $env:GITHUB_PATH "C:\Strawberry\perl\bin"
+      - run: npm ci
+      - run: npm run build:desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-app
+          path: dist-app
+          if-no-files-found: error
+
+  publish:
+    needs: [test, build]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-app
+          path: dist-app
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $notes = @'
+          **Instalación con un clic:** descarga `LifeOS-1-Clic.exe` y ábrelo. Instala, crea los accesos directos y abre LifeOS.
+
+          - `LifeOS-Instalador.exe`: permite elegir la carpeta de instalación.
+          - `LifeOS.exe`: portable, sin instalar.
+
+          Requiere Windows 10/11 de 64 bits. Los archivos no tienen firma digital: si aparece "Windows protegió su PC", elige *Más información* y *Ejecutar de todas formas*. Puedes comprobar la descarga con `SHA256SUMS.txt`.
+
+          La contraseña que crees al abrirla cifra tus datos y no se puede recuperar.
+          '@
+          Set-Location dist-app
+          Get-ChildItem *.exe | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content SHA256SUMS.txt
+          gh release create $env:GITHUB_REF_NAME LifeOS-1-Clic.exe LifeOS-Instalador.exe LifeOS.exe SHA256SUMS.txt --title "LifeOS $env:GITHUB_REF_NAME" --notes $notes
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
