@@ -17,6 +17,7 @@ const ICONS = {
   check: 'M5 12l5 5 9-10',
   repeat: 'M5 11V9a3 3 0 0 1 3-3h11 M16 3l3 3-3 3 M19 13v2a3 3 0 0 1-3 3H5 M8 21l-3-3 3-3',
   upload: 'M12 16V5 M7 9l5-5 5 5 M5 20h14',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6',
   trash: 'M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13',
   edit: 'M4 20h4L19 9l-4-4L4 16z M13 7l4 4',
   download: 'M12 4v11 M7 11l5 5 5-5 M5 20h14',
@@ -47,8 +48,8 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
 }
 
 /** <dialog> nativo: atrapa el foco y cierra con Esc sin código extra. */
-export function Sheet({ open, onClose, title, children }: {
-  open: boolean; onClose: () => void; title: string; children: ReactNode;
+export function Sheet({ open, onClose, title, children, wide }: {
+  open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -57,7 +58,7 @@ export function Sheet({ open, onClose, title, children }: {
     if (!open && dialog.open) dialog.close();
   }, [open]);
   return (
-    <dialog ref={ref} className="sheet" onClose={onClose} aria-label={title}>
+    <dialog ref={ref} className={`sheet ${wide ? 'wide' : ''}`} onClose={onClose} aria-label={title}>
       <h3 className="text-lg font-bold mb-4">{title}</h3>
       {children}
     </dialog>

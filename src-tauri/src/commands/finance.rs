@@ -22,6 +22,7 @@ pub struct Transaction {
     pub date: String,
     pub note_id: Option<String>,
     pub recurrence: Option<String>,
+    pub receipt_count: i64,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -35,6 +36,8 @@ pub struct TransactionInput {
     pub date: String,
     pub note_id: Option<String>,
     pub recurrence: Option<String>,
+    /// Reemplaza todas las facturas; `None` las deja como están.
+    pub receipts: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -61,7 +64,8 @@ pub struct MonthTotal {
     pub expense: f64,
 }
 
-const COLS: &str = "id, amount, type, category, description, date, note_id, recurrence";
+const COLS: &str = "id, amount, type, category, description, date, note_id, recurrence,
+    (SELECT count(*) FROM receipts WHERE transaction_id = transactions.id)";
 
 fn row_to_tx(r: &rusqlite::Row) -> rusqlite::Result<Transaction> {
     Ok(Transaction {
@@ -73,6 +77,7 @@ fn row_to_tx(r: &rusqlite::Row) -> rusqlite::Result<Transaction> {
         date: r.get(5)?,
         note_id: r.get(6)?,
         recurrence: r.get(7)?,
+        receipt_count: r.get(8)?,
     })
 }
 
@@ -92,10 +97,17 @@ fn check(tx: &TransactionInput) -> Result<(), AppError> {
     if !valid_date {
         return Err(AppError::Internal("fecha inválida".into()));
     }
+    let receipts = tx.receipts.as_deref().unwrap_or_default();
+    let valid_image = |r: &String| {
+        r.len() <= 8 << 20 && ["webp", "png", "jpeg"].iter().any(|t| r.starts_with(&format!("data:image/{t};base64,")))
+    };
+    if receipts.len() > 10 || !receipts.iter().all(valid_image) {
+        return Err(AppError::Internal("facturas inválidas: máximo 10 imágenes de 8 MB".into()));
+    }
     Ok(())
 }
 
-/// Crea, o actualiza si ya trae `id`.
+/// Crea, o actualiza si ya trae `id`. Son varias escrituras: llamar dentro de una transacción.
 pub fn save(conn: &Connection, tx: TransactionInput) -> Result<Transaction, AppError> {
     check(&tx)?;
     let id = tx.id.unwrap_or_else(|| Uuid::new_v4().to_string());
@@ -111,7 +123,19 @@ pub fn save(conn: &Connection, tx: TransactionInput) -> Result<Transaction, AppE
         rusqlite::params![id, tx.amount, tx.tx_type, tx.category, tx.description, tx.date, tx.note_id, tx.recurrence],
     )?;
     expect_row(changed, &id)?;
+    if let Some(receipts) = &tx.receipts {
+        conn.execute("DELETE FROM receipts WHERE transaction_id=?1", [&id])?;
+        for image in receipts {
+            conn.execute("INSERT INTO receipts(transaction_id, image) VALUES (?1, ?2)", [&id, image])?;
+        }
+    }
     Ok(conn.query_row(&format!("SELECT {COLS} FROM transactions WHERE id=?1"), [&id], row_to_tx)?)
+}
+
+pub fn receipts(conn: &Connection, id: &str) -> Result<Vec<String>, AppError> {
+    let mut stmt = conn.prepare("SELECT image FROM receipts WHERE transaction_id=?1 ORDER BY id")?;
+    let images = stmt.query_map([id], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
+    Ok(images)
 }
 
 /// Genera las repeticiones vencidas. La recurrencia vive solo en la más reciente,
@@ -330,11 +354,18 @@ pub fn import_csv(conn: &Connection, text: &str) -> Result<usize, AppError> {
 #[tauri::command]
 pub async fn save_transaction(tx: TransactionInput, state: State<'_, DbState>) -> Result<Transaction, AppError> {
     with_conn(&state, move |c| {
-        let saved = save(c, tx)?;
+        let db = c.unchecked_transaction()?;
+        let saved = save(&db, tx)?;
+        db.commit()?;
         materialize(c, &today())?;
         Ok(saved)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn get_receipts(id: String, state: State<'_, DbState>) -> Result<Vec<String>, AppError> {
+    with_conn(&state, move |c| receipts(c, &id)).await
 }
 
 #[tauri::command]

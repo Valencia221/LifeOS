@@ -7,7 +7,7 @@ Todos los datos se almacenan en una **base SQLite encriptada con SQLCipher (AES-
 - **Hoy** — Tareas de hoy y atrasadas, notas recientes y balance del mes
 - **Notas** — Editor TipTap con autoguardado en Markdown (`tiptap-markdown`), listas de verificación, imágenes pegadas o arrastradas, etiquetas con filtro, notas fijadas, orden, búsqueda FTS5, importar/exportar `.md` y vínculos a tareas y gastos
 - **Tareas / Calendario** — Bandejas Atrasadas, Hoy, Próximas, Sin fecha y Cerradas; hora, prioridad, repetición diaria/semanal/mensual y avisos del sistema
-- **Finanzas** — Movimientos recurrentes, categorías propias, presupuestos, tendencia de 12 meses, filtro, importar y exportar CSV
+- **Finanzas** — Movimientos recurrentes, categorías propias, presupuestos, tendencia de 12 meses, filtro, importar y exportar CSV, y fotos de facturas adjuntas (cifradas, hasta 10 por movimiento)
 - **Papelera** — Restaurar o eliminar definitivamente
 - **Ajustes** — Contraseña, respaldos automáticos y restauración, exportar todo, auto-bloqueo, moneda, arranque con el computador (desactivado por defecto), tema y animaciones
 

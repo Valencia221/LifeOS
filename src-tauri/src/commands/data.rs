@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -211,6 +212,16 @@ pub fn export_into(conn: &Connection, dir: &Path) -> Result<(), AppError> {
     for m in months {
         all.extend(finance::month_rows(conn, &m)?);
     }
+    fs::create_dir(dir.join("facturas"))?;
+    for tx in all.iter().filter(|t| t.receipt_count > 0) {
+        for (i, image) in finance::receipts(conn, &tx.id)?.iter().enumerate() {
+            let Some((head, data)) = image.split_once(";base64,") else { continue };
+            let ext = head.rsplit('/').next().unwrap_or("webp");
+            let bytes = B64.decode(data).map_err(|e| AppError::Internal(e.to_string()))?;
+            // El id es el mismo de la columna `id` del CSV.
+            fs::write(dir.join("facturas").join(format!("{}-{}-{}.{ext}", tx.date, tx.id, i + 1)), bytes)?;
+        }
+    }
     fs::write(dir.join("transacciones.csv"), finance::to_csv(&all))?;
     Ok(())
 }
@@ -408,7 +419,6 @@ pub async fn export_note(id: String, app: AppHandle, state: State<'_, DbState>) 
 mod tests {
     use super::*;
     use crate::db::{build_pool, derive_key, rekey, run_migrations, ArgonParams};
-    use base64::Engine;
 
     /// Ciclo completo sobre una base cifrada real en una carpeta temporal.
     #[test]
@@ -463,6 +473,24 @@ mod tests {
         assert!(finance::search(&conn, "%").unwrap().is_empty());
         assert!(finance::summary(&conn, "2026-1' OR 1").is_err());
         assert_eq!(links(&conn, &note.id).unwrap().transactions.len(), 3);
+
+        // Facturas: guardar, conservar al editar, validar, exportar y borrar en cascada
+        let input = |id: Option<String>, receipts: Option<Vec<String>>| finance::TransactionInput {
+            id, amount: 9.0, tx_type: "expense".into(), category: "Salud".into(), date: "2025-05-05".into(),
+            receipts, ..Default::default() };
+        let image = "data:image/webp;base64,aG9sYQ==".to_string();
+        let bill = finance::save(&conn, input(None, Some(vec![image.clone(), image.clone()]))).unwrap();
+        assert_eq!(bill.receipt_count, 2);
+        assert_eq!(finance::save(&conn, input(Some(bill.id.clone()), None)).unwrap().receipt_count, 2);
+        assert_eq!(finance::save(&conn, input(Some(bill.id.clone()), Some(vec![image.clone()]))).unwrap().receipt_count, 1);
+        assert_eq!(finance::receipts(&conn, &bill.id).unwrap(), [image]);
+        assert!(finance::save(&conn, input(None, Some(vec!["data:text/html;base64,x".into()]))).is_err());
+        export_into(&conn, &root.join("export-facturas")).unwrap();
+        let file = root.join(format!("export-facturas/facturas/2025-05-05-{}-1.webp", bill.id));
+        assert_eq!(fs::read(file).unwrap(), b"hola");
+        conn.execute("UPDATE transactions SET is_deleted=1 WHERE id=?1", [&bill.id]).unwrap();
+        purge(&conn, "transaction", &bill.id).unwrap();
+        assert!(finance::receipts(&conn, &bill.id).unwrap().is_empty());
 
         // Papelera: restaurar y borrar de verdad (también del índice de búsqueda)
         conn.execute("UPDATE notes SET is_deleted=1 WHERE id=?1", [&note.id]).unwrap();

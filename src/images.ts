@@ -1,8 +1,8 @@
-/** Reduce y convierte a data URL: la imagen queda dentro de la nota cifrada. */
-export async function toDataUrl(file: File): Promise<string> {
+/** Reduce y convierte a data URL: la imagen queda dentro de la base cifrada. */
+export async function toDataUrl(file: File, maxSide = 1400): Promise<string> {
   if (file.size > 15 << 20) throw new Error('La imagen supera 15 MB');
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);

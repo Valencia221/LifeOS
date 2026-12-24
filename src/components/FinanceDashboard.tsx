@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAppStore } from '../store/useAppStore';
-import { exportTransactionsCsv, importTransactionsCsv } from '../services/financeService';
+import { exportTransactionsCsv, getReceipts, importTransactionsCsv } from '../services/financeService';
 import { setConfig } from '../services/dataService';
 import { ask, notify } from '../dialog';
 import { localDay, money } from '../format';
+import { toDataUrl } from '../images';
 import { usePrefs } from '../prefs';
 import type { Recurrence, Transaction, TransactionInput, TxType } from '../types';
 import { Icon, Segmented, Sheet } from './ui';
@@ -11,7 +12,7 @@ import { Icon, Segmented, Sheet } from './ui';
 const blank = (month: string, category: string): TransactionInput => {
   const today = localDay();
   return {
-    id: null, note_id: null, recurrence: null, amount: 0, type: 'expense', category, description: '',
+    id: null, note_id: null, recurrence: null, amount: 0, type: 'expense', category, description: '', receipts: [],
     // Si miras otro mes, la fecha empieza en ese mes.
     date: today.startsWith(month) ? today : `${month}-01`,
   };
@@ -22,6 +23,10 @@ export default function FinanceDashboard() {
   const { loadMonth, setMonth, saveTx, removeTx, loadConfig, loadNotes, openNote } = useAppStore.getState();
   usePrefs((p) => p.currency); // vuelve a pintar al cambiar de moneda
   const [form, setForm] = useState<TransactionInput | null>(null);
+  // `src` se conserva al cerrar para que la imagen no desaparezca durante la animación.
+  const [viewer, setViewer] = useState({ open: false, src: '' });
+  const closeViewer = () => setViewer((v) => ({ ...v, open: false }));
+  const openedId = useRef<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -37,8 +42,27 @@ export default function FinanceDashboard() {
   }, [intent]);
 
   const openForm = (tx?: Transaction) => {
-    setForm(tx ? { ...tx } : blank(month, categories[0] ?? 'Otro'));
+    // Hasta que carguen, `receipts: null` evita que guardar borre las facturas existentes.
+    setForm(tx ? { ...tx, receipts: null } : blank(month, categories[0] ?? 'Otro'));
     setFormError(null);
+    openedId.current = tx?.id ?? null;
+    if (tx) {
+      getReceipts(tx.id)
+        .then((receipts) => { if (openedId.current === tx.id) change({ receipts }); })
+        .catch((e) => setFormError(e.message));
+    }
+  };
+
+  const addReceipts = async (files: File[]) => {
+    const target = openedId.current;
+    try {
+      // Más resolución que en las notas: la letra pequeña debe leerse.
+      const images = await Promise.all(files.map((f) => toDataUrl(f, 2200)));
+      if (openedId.current !== target) return;
+      setForm((f) => f && { ...f, receipts: [...(f.receipts ?? []), ...images] });
+    } catch (e: any) {
+      setFormError(e.name === 'InvalidStateError' ? 'Ese archivo no es una imagen compatible' : e.message);
+    }
   };
   const change = (patch: Partial<TransactionInput>) => setForm((f) => f && { ...f, ...patch });
 
@@ -195,6 +219,12 @@ export default function FinanceDashboard() {
                   <td className="px-4 py-3 text-label2">
                     {t.recurrence && <span className="inline-block mr-1 align-middle" title="Se repite"><Icon name="repeat" size={12} /></span>}
                     {t.description || '-'}
+                    {t.receipt_count > 0 && (
+                      <button onClick={() => openForm(t)} className="ml-2 text-accent inline-flex items-center gap-1 align-middle"
+                        title="Ver facturas" aria-label={`Ver ${t.receipt_count} factura(s) de ${t.category}`}>
+                        <Icon name="receipt" size={14} />{t.receipt_count}
+                      </button>
+                    )}
                     {t.note_id && <button onClick={() => openNote(t.note_id!)} className="ml-2 text-accent">Ver nota</button>}
                   </td>
                   <td className={`px-4 py-3 font-semibold tabular-nums whitespace-nowrap ${t.type === 'income' ? 'text-green' : 'text-red'}`}>
@@ -235,6 +265,26 @@ export default function FinanceDashboard() {
               {notes.map((n) => <option key={n.id} value={n.id}>{n.title || 'Sin título'}</option>)}
               {form.note_id && !notes.some((n) => n.id === form.note_id) && <option value={form.note_id}>Nota en la papelera</option>}
             </select>
+            <div className="flex flex-wrap items-center gap-2">
+              {form.receipts?.map((src, i) => (
+                <span key={i} className="relative">
+                  <button type="button" onClick={() => setViewer({ open: true, src })} aria-label={`Ampliar factura ${i + 1}`}>
+                    <img src={src} alt="" className="w-14 h-14 object-cover rounded-lg" />
+                  </button>
+                  <button type="button" onClick={() => change({ receipts: form.receipts!.filter((_, j) => j !== i) })}
+                    className="absolute -top-1.5 -right-1.5 grid place-items-center w-5 h-5 rounded-full bg-red text-white" aria-label={`Quitar factura ${i + 1}`}>
+                    <Icon name="close" size={12} />
+                  </button>
+                </span>
+              ))}
+              {form.receipts && form.receipts.length < 10 && (
+                <label className="btn cursor-pointer focus-within:ring-2">
+                  <Icon name="receipt" size={16} />Adjuntar factura
+                  <input type="file" accept="image/*" multiple className="sr-only"
+                    onChange={(e) => { addReceipts([...(e.target.files ?? [])]); e.target.value = ''; }} />
+                </label>
+              )}
+            </div>
             {formError && <p role="alert" className="text-sm text-red">{formError}</p>}
             <div className="flex gap-3 pt-1">
               <button type="button" onClick={() => setForm(null)} className="btn flex-1">Cancelar</button>
@@ -242,6 +292,11 @@ export default function FinanceDashboard() {
             </div>
           </form>
         )}
+      </Sheet>
+
+      <Sheet open={viewer.open} onClose={closeViewer} title="Factura" wide>
+        {viewer.src && <img src={viewer.src} alt="Factura ampliada" className="mx-auto" />}
+        <button type="button" onClick={closeViewer} className="btn w-full mt-4">Cerrar</button>
       </Sheet>
 
       <Categories open={managing} onClose={() => setManaging(false)} />

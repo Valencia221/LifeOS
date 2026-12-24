@@ -29,7 +29,7 @@ pub fn run() {
             // tareas
             get_tasks, save_task, update_task_status, delete_task,
             // finanzas
-            save_transaction, delete_transaction, get_transactions, get_monthly_summary, get_trend,
+            save_transaction, delete_transaction, get_receipts, get_transactions, get_monthly_summary, get_trend,
             search_transactions, run_recurring, export_transactions_csv, import_transactions_csv,
             // datos
             list_trash, restore_item, purge_item, empty_trash, get_config, set_config, get_links,

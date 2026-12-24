@@ -146,6 +146,7 @@ dialog.sheet {
     opacity var(--dur) var(--ease), transform var(--dur) var(--ease),
     overlay var(--dur) allow-discrete, display var(--dur) allow-discrete;
 }
+dialog.sheet.wide { width: min(60rem, 94vw); }
 dialog.sheet[open] { opacity: 1; transform: none; }
 @starting-style {
   dialog.sheet[open] { opacity: 0; transform: translateY(32px) scale(0.94); }

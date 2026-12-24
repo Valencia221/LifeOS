@@ -112,8 +112,24 @@ pub fn run_migrations(conn: &Connection) -> Result<(), AppError> {
         tx.execute("INSERT INTO schema_migrations(version) VALUES (2)", [])?;
         tx.commit()?;
     }
+    if current < 3 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(MIGRATION_V3)?;
+        tx.execute("INSERT INTO schema_migrations(version) VALUES (3)", [])?;
+        tx.commit()?;
+    }
     Ok(())
 }
+
+// Imágenes de facturas como data URL: dentro de la base quedan cifradas y van en los respaldos.
+const MIGRATION_V3: &str = "
+CREATE TABLE receipts (
+  id             INTEGER PRIMARY KEY,
+  transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+  image          TEXT NOT NULL
+);
+CREATE INDEX idx_receipts_tx ON receipts(transaction_id);
+";
 
 const MIGRATION_V2: &str = "
 ALTER TABLE notes        ADD COLUMN pinned     INTEGER NOT NULL DEFAULT 0;
@@ -223,7 +239,7 @@ mod tests {
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(count, 2);
+        assert_eq!(count, 3);
     }
 
     #[test]

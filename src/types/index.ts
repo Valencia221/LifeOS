@@ -17,8 +17,10 @@ export type TaskInput = Omit<Task, 'id'> & { id: string | null };
 export interface Transaction {
   id: string; amount: number; type: TxType; category: string;
   description: string | null; date: string; note_id: string | null; recurrence: Recurrence;
+  receipt_count: number;
 }
-export type TransactionInput = Omit<Transaction, 'id'> & { id: string | null };
+/** `receipts: null` deja las facturas guardadas como están. */
+export type TransactionInput = Omit<Transaction, 'id' | 'receipt_count'> & { id: string | null; receipts: string[] | null };
 export interface MonthlySummary { month: string; total_income: number; total_expenses: number; balance: number; by_category: { category: string; total: number; type: TxType }[]; }
 export interface MonthTotal { month: string; income: number; expense: number; }
 export interface TrashItem { kind: 'note' | 'task' | 'transaction'; id: string; title: string; deleted_at: string; }
